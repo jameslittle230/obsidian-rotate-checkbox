@@ -1,0 +1,10 @@
+{
+	"id": "rotate-checkbox",
+	"name": "Rotate Checkbox",
+	"version": "1.0.0",
+	"minAppVersion": "0.15.0",
+	"description": "Cycle between bullet, open task, completed task, and canceled task states.",
+	"author": "Your Name",
+	"authorUrl": "",
+	"isDesktopOnly": false
+}
