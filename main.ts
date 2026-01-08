@@ -132,7 +132,8 @@ export default class RotateCheckboxPlugin extends Plugin {
 
 	/**
 	 * Cycle the state of the current line(s)
-	 * Cycle order: bullet -> [ ] -> [x] -> [-] -> [custom1] -> [custom2] -> ... -> bullet
+	 * - Plain text -> bullet (first invocation adds list marker)
+	 * - Then cycles: bullet -> [ ] -> [x] -> [-] -> [custom1] -> ... -> bullet -> ...
 	 */
 	cycleState(editor: Editor, direction: 1 | -1) {
 		const selections = editor.listSelections();
@@ -159,9 +160,7 @@ export default class RotateCheckboxPlugin extends Plugin {
 				// Line doesn't have a bullet/checkbox, add a bullet with default marker
 				const indent = line.match(/^(\s*)/)?.[1] || "";
 				const content = line.replace(/^\s*/, "");
-				if (content.length > 0) {
-					editor.setLine(lineNum, `${indent}- ${content}`);
-				}
+				editor.setLine(lineNum, `${indent}- ${content}`);
 				continue;
 			}
 
@@ -212,7 +211,7 @@ class RotateCheckboxSettingTab extends PluginSettingTab {
 		containerEl.createEl("h2", { text: "Rotate Checkbox Settings" });
 
 		containerEl.createEl("p", {
-			text: "The default cycle is: bullet → [ ] → [x] → [-] → bullet",
+			text: "Plain text → bullet, then cycles: bullet → [ ] → [x] → [-] → bullet → ...",
 		});
 		containerEl.createEl("p", {
 			text: "Add additional checkbox characters below to extend the cycle.",
@@ -243,7 +242,7 @@ class RotateCheckboxSettingTab extends PluginSettingTab {
 		const descEl = previewEl.createEl("div", { cls: "setting-item-description" });
 
 		const allChars = this.plugin.getCheckboxChars();
-		const cyclePreview = ["bullet", ...allChars.map((c) => `[${c}]`)].join(" → ") + " → bullet";
+		const cyclePreview = ["bullet", ...allChars.map((c) => `[${c}]`)].join(" → ") + " → bullet → ...";
 		descEl.createEl("strong", { text: "Current cycle: " });
 		descEl.createEl("span", { text: cyclePreview });
 	}
