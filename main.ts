@@ -120,14 +120,14 @@ export default class RotateCheckboxPlugin extends Plugin {
 	 * Convert a line to bullet state
 	 */
 	toBullet(indent: string, marker: ListMarker, content: string): string {
-		return content ? `${indent}${marker} ${content}` : `${indent}${marker}`;
+		return `${indent}${marker} ${content}`;
 	}
 
 	/**
 	 * Convert a line to checkbox state with given char
 	 */
 	toCheckbox(indent: string, marker: ListMarker, char: string, content: string): string {
-		return content ? `${indent}${marker} [${char}] ${content}` : `${indent}${marker} [${char}]`;
+		return `${indent}${marker} [${char}] ${content}`;
 	}
 
 	/**
@@ -149,6 +149,10 @@ export default class RotateCheckboxPlugin extends Plugin {
 			}
 		}
 
+		// Track cursor adjustments: lineNum -> { oldPrefixLen, newPrefixLen }
+		// Used to adjust cursor position after state changes
+		const cursorAdjustments = new Map<number, { oldPrefixLen: number; newPrefixLen: number }>();
+
 		// Process each line
 		const sortedLines = Array.from(lineNumbers).sort((a, b) => a - b);
 
@@ -160,11 +164,19 @@ export default class RotateCheckboxPlugin extends Plugin {
 				// Line doesn't have a bullet/checkbox, add a bullet with default marker
 				const indent = line.match(/^(\s*)/)?.[1] || "";
 				const content = line.replace(/^\s*/, "");
-				editor.setLine(lineNum, `${indent}- ${content}`);
+				const newLine = `${indent}- ${content}`;
+				editor.setLine(lineNum, newLine);
+				// Old prefix was just indent, new prefix is indent + "- "
+				cursorAdjustments.set(lineNum, { oldPrefixLen: indent.length, newPrefixLen: indent.length + 2 });
 				continue;
 			}
 
 			const { type, indent, marker, checkboxChar, content } = detected;
+
+			// Calculate old prefix length
+			const oldPrefixLen = type === "bullet"
+				? indent.length + 2  // "- "
+				: indent.length + 6; // "- [ ] "
 
 			// Build the cycle: "bullet", then each checkbox char
 			// Index 0 = bullet, index 1 = first checkbox char, etc.
@@ -184,14 +196,42 @@ export default class RotateCheckboxPlugin extends Plugin {
 
 			// Convert to new state
 			let newLine: string;
+			let newPrefixLen: number;
 			if (newIndex === 0) {
 				newLine = this.toBullet(indent, marker, content);
+				newPrefixLen = indent.length + 2; // "- "
 			} else {
 				const newChar = checkboxChars[newIndex - 1];
 				newLine = this.toCheckbox(indent, marker, newChar, content);
+				newPrefixLen = indent.length + 6; // "- [ ] "
 			}
 
 			editor.setLine(lineNum, newLine);
+			cursorAdjustments.set(lineNum, { oldPrefixLen, newPrefixLen });
+		}
+
+		// Adjust cursor positions based on prefix length changes
+		if (cursorAdjustments.size > 0) {
+			const newSelections = selections.map(sel => {
+				const adjustPos = (pos: { line: number; ch: number }) => {
+					const adjustment = cursorAdjustments.get(pos.line);
+					if (adjustment) {
+						const delta = adjustment.newPrefixLen - adjustment.oldPrefixLen;
+						// If cursor was in content area, shift it by delta
+						if (pos.ch >= adjustment.oldPrefixLen) {
+							return { line: pos.line, ch: pos.ch + delta };
+						}
+						// If cursor was in prefix area, move it to end of new prefix
+						return { line: pos.line, ch: adjustment.newPrefixLen };
+					}
+					return pos;
+				};
+				return {
+					anchor: adjustPos(sel.anchor),
+					head: adjustPos(sel.head),
+				};
+			});
+			editor.setSelections(newSelections);
 		}
 	}
 }
